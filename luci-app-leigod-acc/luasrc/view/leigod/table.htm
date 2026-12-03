@@ -1,0 +1,11 @@
+<%+header%>
+<%+leigod/style%>
+<div class="cbi-map">
+	<h2 name="content"><%=self.title or ""%></h2>
+	<fieldset class="cbi-section">
+		<%=self.body or ""%>
+	</fieldset>
+	<% if self.footer then %>
+	<div class="lg-hint"><%=self.footer%></div>
+	<% end %>
+</div>

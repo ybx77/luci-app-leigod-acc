@@ -1,0 +1,228 @@
+<%+header%>
+<%+leigod/style%>
+<script type="text/javascript">//<![CDATA[
+	var statusUrl = '<%=url("admin/services/acc/status")%>';
+	var ctlUrl    = '<%=url("admin/services/acc/ctl")%>';
+
+	function fmtDur(sec) {
+		sec = parseInt(sec) || 0;
+		if (sec <= 0) return "-";
+		var d = Math.floor(sec / 86400);
+		var h = Math.floor((sec % 86400) / 3600);
+		var m = Math.floor((sec % 3600) / 60);
+		var s = sec % 60;
+		if (d > 0) return d + "天" + h + "小时";
+		if (h > 0) return h + "小时" + m + "分";
+		if (m > 0) return m + "分" + s + "秒";
+		return s + "秒";
+	}
+
+	function badge(ok, yes, no) {
+		return ok
+			? '<span class="lg-badge lg-ok">' + yes + '</span>'
+			: '<span class="lg-badge lg-no">' + no + '</span>';
+	}
+
+	function render(st) {
+		if (!st) return;
+
+		var el = document.getElementById('lg-state');
+		if (el) el.innerHTML = badge(st.running, '运行中', '已停止');
+
+		el = document.getElementById('lg-pids');
+		if (el) el.textContent = st.pids || '-';
+
+		el = document.getElementById('lg-uptime');
+		if (el) el.textContent = st.running ? st.uptime : '-';
+
+		el = document.getElementById('lg-ver');
+		if (el) el.textContent = st.version || '-';
+
+		el = document.getElementById('lg-mode');
+		if (el) el.textContent = (st.mode || '-') + ' / ' + (st.backend || '-');
+
+		el = document.getElementById('lg-port');
+		if (el) el.innerHTML = badge(st.port5588, '5588 正常', '5588 未监听');
+
+		el = document.getElementById('lg-rules');
+		if (el) el.textContent = 'mangle ' + st.rules_mangle + ' 条 / nat ' + st.rules_nat + ' 条';
+
+		el = document.getElementById('lg-bound');
+		if (el) el.innerHTML = st.bound
+			? '<span class="lg-badge lg-ok">已绑定</span> <small>账号 ' + (st.user_id || '-') + '</small>'
+			: '<span class="lg-badge lg-warn">未绑定</span> <small>请在手机 App 中绑定</small>';
+
+		el = document.getElementById('lg-auto');
+		if (el) el.innerHTML = badge(st.autostart, '已启用', '未启用');
+
+		el = document.getElementById('lg-devcount');
+		if (el) el.textContent = st.device_count + ' 台（加速中 ' + st.active_count + ' 台）';
+
+		// ---- 加速详情 ----
+		var a = st.acc || {};
+
+		el = document.getElementById('lg-accel');
+		if (el) {
+			if (a.accel_on) {
+				el.innerHTML = '<span class="lg-badge lg-ok">加速中</span>';
+			} else if (!st.running) {
+				el.innerHTML = '<span class="lg-badge lg-no">服务已停止</span>';
+			} else if (!st.bound) {
+				el.innerHTML = '<span class="lg-badge lg-warn">未绑定账号</span>';
+			} else {
+				el.innerHTML = '<span class="lg-badge lg-mute">待命中</span> <small>手机上选择游戏并开启加速</small>';
+			}
+		}
+
+		el = document.getElementById('lg-area');
+		if (el) el.textContent = (a.area || '-') + (a.area_code ? '（' + a.area_code + '）' : '');
+
+		el = document.getElementById('lg-game');
+		if (el) el.textContent = a.game_name || (a.accel_on ? '已按设备加速' : '-');
+
+		el = document.getElementById('lg-ping');
+		if (el) {
+			if (a.best_ping) {
+				var p = a.best_ping, cls = 'lg-ok', lbl = '优秀';
+				if (p > 60) { cls = 'lg-warn'; lbl = '一般'; }
+				if (p > 120) { cls = 'lg-no'; lbl = '较差'; }
+				el.innerHTML = '<span class="lg-badge ' + cls + '">' + p + ' ms · ' + lbl + '</span>';
+			} else {
+				el.textContent = '-';
+			}
+		}
+
+		el = document.getElementById('lg-egmode');
+		if (el) el.textContent = a.engine_mode || '-';
+
+		el = document.getElementById('lg-targets');
+		if (el) {
+			var tgt = (a.target_ips || '').split(',').filter(Boolean);
+			if (tgt.length > 0) {
+				el.textContent = tgt.length + ' 台：' + tgt.join('、');
+			} else {
+				el.textContent = '无（尚未选中设备）';
+			}
+		}
+
+		el = document.getElementById('lg-flow');
+		if (el) {
+			function human(b) {
+				b = parseInt(b) || 0;
+				if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+				if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+				return b + ' B';
+			}
+			if (a.pkt > 0) {
+				el.innerHTML = human(a.bytes) + ' <small>（' + a.pkt + ' 个包）</small>';
+			} else {
+				el.textContent = '暂无流量';
+			}
+		}
+
+		el = document.getElementById('lg-rules2');
+		if (el) el.textContent = 'tproxy 规则 ' + (a.rule_count || 0) + ' 条 / 目标 ' + (a.ipset_target || 0) + ' 台';
+
+		el = document.getElementById('lg-lastseen');
+		if (el) el.textContent = a.last_seen || '-';
+
+		var tb = document.getElementById('lg-devbody');
+		if (tb) {
+			var html = '';
+			if (!st.devices || st.devices.length === 0) {
+				html = '<tr><td colspan="4" class="lg-empty">暂无已连接设备</td></tr>';
+			} else {
+				for (var i = 0; i < st.devices.length; i++) {
+					var d = st.devices[i];
+					html += '<tr>' +
+						'<td>' + (d.name || '-') + '</td>' +
+						'<td class="lg-mono">' + d.ip + '</td>' +
+						'<td class="lg-mono">' + d.mac + '</td>' +
+						'<td>' + (d.enabled
+							? '<span class="lg-badge lg-ok">' + d.type + '</span>'
+							: '<span class="lg-badge lg-mute">' + d.type + '</span>') + '</td>' +
+						'</tr>';
+				}
+			}
+			tb.innerHTML = html;
+		}
+	}
+
+	function poll() {
+		XHR.get(statusUrl, null, function(x) {
+			var st = null;
+			try { st = JSON.parse(x.responseText); } catch (e) { }
+			render(st);
+		});
+	}
+
+	function doCtl(act) {
+		XHR.get(ctlUrl + '?do=' + act, null, function() {
+			setTimeout(poll, 1200);
+		});
+	}
+
+	XHR.poll(5, statusUrl, null, function(x, data) { render(data); });
+	window.addEventListener('load', poll);
+//]]></script>
+
+<div class="cbi-map">
+	<h2 name="content">雷神加速器</h2>
+	<div class="cbi-map-descr">雷神专线路由器插件 · 实时状态</div>
+
+	<fieldset class="cbi-section">
+		<legend>加速状态</legend>
+		<table class="lg-grid">
+			<tr><th>当前加速</th><td id="lg-accel">读取中…</td></tr>
+			<tr><th>加速区域</th><td id="lg-area">-</td></tr>
+			<tr><th>加速游戏</th><td id="lg-game">-</td></tr>
+			<tr><th>加速性能</th><td id="lg-ping">-</td></tr>
+			<tr><th>引擎模式</th><td id="lg-egmode">-</td></tr>
+			<tr><th>加速对象</th><td id="lg-targets">-</td></tr>
+			<tr><th>累计流量</th><td id="lg-flow">-</td></tr>
+			<tr><th>规则统计</th><td id="lg-rules2">-</td></tr>
+			<tr><th>最后活动</th><td id="lg-lastseen" class="lg-mono">-</td></tr>
+		</table>
+		<div class="lg-hint">加速性能取自雷神节点探测结果，数值越小越好。&lt;60ms 优秀，60–120ms 一般，&gt;120ms 较差。</div>
+	</fieldset>
+
+	<fieldset class="cbi-section">
+		<legend>服务状态</legend>
+		<table class="lg-grid">
+			<tr><th>服务状态</th><td id="lg-state">读取中…</td></tr>
+			<tr><th>进程</th><td id="lg-pids" class="lg-mono">-</td></tr>
+			<tr><th>已运行</th><td id="lg-uptime">-</td></tr>
+			<tr><th>版本</th><td id="lg-ver">-</td></tr>
+			<tr><th>加速模式</th><td id="lg-mode">-</td></tr>
+			<tr><th>控制端口</th><td id="lg-port">-</td></tr>
+			<tr><th>加速规则</th><td id="lg-rules">-</td></tr>
+			<tr><th>账号绑定</th><td id="lg-bound">-</td></tr>
+			<tr><th>开机自启</th><td id="lg-auto">-</td></tr>
+		</table>
+
+		<div class="lg-actions">
+			<button class="btn cbi-button cbi-button-apply" onclick="return doCtl('start'),false;">启动</button>
+			<button class="btn cbi-button cbi-button-reset"  onclick="return doCtl('stop'),false;">停止</button>
+			<button class="btn cbi-button cbi-button-action" onclick="return doCtl('restart'),false;">重启</button>
+			<button class="btn cbi-button" onclick="return poll(),false;">刷新</button>
+		</div>
+		<div class="lg-hint">状态每 5 秒自动刷新</div>
+	</fieldset>
+
+	<fieldset class="cbi-section">
+		<legend>连接设备 <span id="lg-devcount" class="lg-sub">-</span></legend>
+		<table class="lg-table">
+			<thead>
+				<tr>
+					<th>名称</th>
+					<th>IP</th>
+					<th>MAC</th>
+					<th>类型</th>
+				</tr>
+			</thead>
+			<tbody id="lg-devbody">
+				<tr><td colspan="4" class="lg-empty">读取中…</td></tr>
+			</tbody>
+		</table>
+	</fieldset>
+</div>
